@@ -13,7 +13,10 @@ for n in 1 2; do
 done
 sleep 6
 adb install -r app-debug.apk
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
 adb logcat -c
+MANQUE=0
 shot() { adb exec-out screencap -p > captures/$1.png; }
 # Appuie sur l'élément dont le texte ou la description contient $1
 tap() {
@@ -27,7 +30,7 @@ for m in re.finditer(r'<node [^>]*>',s):
         a=list(map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n).groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 P
 )
-  [ -n "$xy" ] && adb shell input tap $xy || echo "ABSENT : $1"
+  if [ -n "$xy" ]; then adb shell input tap $xy; else echo "ABSENT : $1"; MANQUE=$((MANQUE+1)); adb exec-out screencap -p > "captures/absent-$MANQUE.png"; fi
   sleep 2
 }
 for n in 1 2; do
@@ -40,7 +43,8 @@ shot 01-accueil
 tap "Voir l'écran"; sleep 6; shot 02-ecran
 tap "Compris"
 adb shell input swipe 1400 700 1200 500 400; sleep 1; shot 03-souris
-tap "Touches spéciales"; shot 04-touches
+tap "Touches spéciales"; tap "Clavier"; sleep 2; shot 04-touches
+adb shell input text "echo%sBonjour_Salem"; adb shell input keyevent ENTER; sleep 2; adb shell input keyevent BACK; sleep 2; shot 04b-frappe
 tap "Changer de PC"; shot 05-choix-pc
 adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 2; shot 06-pc
 tap "Fichiers"; sleep 1; shot 07-fichiers; adb shell input keyevent BACK; sleep 1
@@ -53,4 +57,4 @@ adb logcat -d > captures/logcat.txt
 cp /tmp/pc1/journal.log captures/pc1.log; cp /tmp/pc2/journal.log captures/pc2.log
 grep -E "FATAL|AndroidRuntime" -A12 captures/logcat.txt | head -60
 cat captures/pc1.log
-grep -q "connecté" captures/pc1.log && ! grep -q "FATAL EXCEPTION" captures/logcat.txt
+grep -q "terminal ouvert" captures/pc1.log captures/pc2.log && [ $MANQUE = 0 ] && ! grep -q "FATAL EXCEPTION" captures/logcat.txt
