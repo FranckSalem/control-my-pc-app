@@ -870,6 +870,11 @@ impl Worker {
     pub fn alive(&self) -> bool {
         unsafe { WaitForSingleObject(self.p.process.0, 0) == WAIT_TIMEOUT }
     }
+    pub fn exit_code(&self) -> u32 {
+        let mut c = 0;
+        let _ = unsafe { GetExitCodeProcess(self.p.process.0, &mut c) };
+        c
+    }
     pub fn kill(&self) {
         unsafe {
             let _ = TerminateProcess(self.p.process.0, 0);

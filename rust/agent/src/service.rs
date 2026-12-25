@@ -61,6 +61,9 @@ fn run() -> Result<()> {
                 continue;
             }
             // Autre session affichée, ou agent arrêté : on le relance.
+            if !w.alive() {
+                store.log(&format!("Agent arrêté (code {:#x}), relance", w.exit_code()));
+            }
             w.kill();
             worker = None;
             pause = 1;

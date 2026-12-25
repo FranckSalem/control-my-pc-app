@@ -38,6 +38,7 @@ jobs:
           icacls C:\ProgramData\ControlMyPC
           Get-CimInstance Win32_Process -Filter "Name='ControlMyPC.exe'" | Select-Object ProcessId, SessionId, CommandLine | Format-List
           Get-Content C:\ProgramData\ControlMyPC\status.json, C:\ProgramData\ControlMyPC\journal.log -Encoding utf8
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 2 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
           $exe = 'C:\Program Files\ControlMyPC\ControlMyPC.exe'
           Start-Process $exe -ArgumentList "--pair $PWD\code.txt" -Wait
           target/release/examples/essai.exe code.txt ecran.ppm --windows 2>&1 | Tee-Object essai.txt
@@ -101,7 +102,7 @@ jobs:
         with: { name: android }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: rust, cache-on-failure: true, key: linux }
-      - run: sudo apt-get update && sudo apt-get install -y xvfb xterm openbox x11-apps nasm
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xterm openbox x11-xserver-utils nasm libfontconfig1-dev
       - run: cargo build --release -p control-my-pc
         working-directory: rust
       - run: |
