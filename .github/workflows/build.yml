@@ -95,6 +95,11 @@ jobs:
           gradle assembleRelease --console=plain
           CMPC_ABIS=x86_64 gradle assembleDebug --console=plain
           cp app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk ..
+          # Même version finale, pour le téléphone virtuel : on teste ce qu'on livre.
+          CMPC_ABIS=x86_64 gradle assembleRelease --console=plain
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk ../finale-debug-x86.apk
+          $BT/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android ../finale-debug-x86.apk
       - uses: actions/upload-artifact@v4
         with: { name: android, path: "*.apk" }
 

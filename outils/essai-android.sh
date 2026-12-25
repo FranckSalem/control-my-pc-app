@@ -25,10 +25,11 @@ tap() {
   xy=$(python3 - "$1" <<'P'
 import re,sys
 s=open('u.xml',encoding='utf8').read()
-for m in re.finditer(r'<node [^>]*>',s):
+for exact in (1,0):
+  for m in re.finditer(r'<node [^>]*>',s):
     n=m.group(0); t=re.search(r' text="([^"]*)"',n).group(1); d=re.search(r'content-desc="([^"]*)"',n).group(1)
-    if sys.argv[1] in t or sys.argv[1] in d:
-        a=list(map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n).groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
+    if (sys.argv[1] in (t,d)) if exact else (sys.argv[1] in t or sys.argv[1] in d):
+        a=list(map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n).groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2); sys.exit()
 P
 )
   if [ -n "$xy" ]; then adb shell input tap $xy; else echo "ABSENT : $1"; MANQUE=$((MANQUE+1)); adb exec-out screencap -p > "captures/absent-$MANQUE.png"; fi
@@ -54,6 +55,14 @@ adb shell input keyevent BACK; sleep 1; tap "Retour"
 tap "Programmes"; sleep 3; shot 09-programmes; adb shell input keyevent BACK; sleep 1
 adb shell input keyevent BACK; tap "Réglages"; shot 10-reglages
 adb shell cmd uimode night yes; sleep 2; shot 11-sombre
+# Version finale (code optimisé) : ajout d'un PC en collant le code, puis affichage de l'écran.
+adb uninstall $P
+adb install finale-debug-x86.apk
+adb shell am start -n $P/.MainActivity; sleep 8
+CMPC_DIR=/tmp/pc1 $AGENT --pair /tmp/code1
+tap "Coller le code"; tap "Code commençant"; adb shell input text "$(cat /tmp/code1)"; sleep 2; shot 20-finale-code
+tap "Ajouter"; sleep 10; shot 21-finale-accueil
+tap "Voir l'écran"; sleep 6; tap "Compris"; shot 22-finale-ecran
 adb logcat -d > captures/logcat.txt
 cp /tmp/pc1/journal.log captures/pc1.log; cp /tmp/pc2/journal.log captures/pc2.log
 grep -E "FATAL|AndroidRuntime" -A12 captures/logcat.txt | head -60
