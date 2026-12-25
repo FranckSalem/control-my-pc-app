@@ -2,13 +2,14 @@
 # Essai de l'application sur un vrai Android (émulateur) contre deux PC simulés (écrans X11).
 set -x
 mkdir -p captures
+trap 'pkill Xvfb; pkill openbox; pkill xterm; pkill ControlMyPC' EXIT
 P=com.francksalem.controlmypc
 AGENT=rust/target/release/ControlMyPC
 for n in 1 2; do
-  Xvfb :9$n -screen 0 1600x900x24 & sleep 1
-  DISPLAY=:9$n openbox & DISPLAY=:9$n xsetroot -solid "$([ $n = 1 ] && echo '#24506b' || echo '#5b3a6b')"
-  DISPLAY=:9$n xterm -geometry 90x24+80+60 -fa Monospace -fs 14 -e "bash --norc" &
-  DISPLAY=:9$n CMPC_DIR=/tmp/pc$n CMPC_PORT=4780$n $AGENT --serve &
+  Xvfb :9$n -screen 0 1600x900x24 >/dev/null 2>&1 & sleep 1
+  DISPLAY=:9$n openbox >/dev/null 2>&1 & DISPLAY=:9$n xsetroot -solid "$([ $n = 1 ] && echo '#24506b' || echo '#5b3a6b')"
+  DISPLAY=:9$n xterm -geometry 90x24+80+60 -fa Monospace -fs 14 -e "bash --norc" >/dev/null 2>&1 &
+  DISPLAY=:9$n CMPC_DIR=/tmp/pc$n CMPC_PORT=4780$n $AGENT --serve >/dev/null 2>&1 &
 done
 sleep 6
 adb install -r app-debug.apk

@@ -124,6 +124,10 @@ pub async fn bind(key: [u8; 32], port: u16, relay: Option<&str>, accept: bool) -
             let url: RelayUrl = r.trim().parse().context("adresse de relais invalide")?;
             b = b.relay_mode(RelayMode::custom([url]));
         }
+        // Essais : interdit toute liaison directe, comme entre deux réseaux fermés.
+        if std::env::var_os("CMPC_RELAY_ONLY").is_some() {
+            return Ok(b.clear_ip_transports());
+        }
         if port != 0 {
             b = b.bind_addr(format!("0.0.0.0:{port}"))?;
         }

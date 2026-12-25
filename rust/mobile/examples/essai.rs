@@ -23,7 +23,51 @@ fn check(name: &str) {
     println!("OK  {name}");
 }
 
+fn shell(h: i32, admin: bool, cmd: &str) -> String {
+    let s = open(h, json!({"op": "shell", "admin": admin}).to_string().as_bytes()).unwrap();
+    let r: Value = serde_json::from_slice(&recv(s).unwrap().unwrap()).unwrap();
+    if r["ok"] != true {
+        return r.to_string();
+    }
+    send(s, cmd.as_bytes()).unwrap();
+    let mut o = String::new();
+    while o.matches('\u{1}').count() < 2 {
+        o += &String::from_utf8_lossy(&recv(s).unwrap().unwrap());
+    }
+    close_stream(s);
+    o.lines().filter(|l| !l.starts_with('\u{1}')).collect::<Vec<_>>().join(" | ")
+}
+
+/// Réseaux différents : on ne connaît que l'identifiant du PC, et tout passe par le relais.
+fn internet(c: &PairCode) {
+    start(random_bytes(), None).unwrap();
+    let t = Instant::now();
+    let h = connect(&c.id.to_string(), "", 40000).unwrap();
+    println!("    PC trouvé par internet en {} ms : {:?}", t.elapsed().as_millis(), path(h));
+    ok(h, json!({"op": "pair", "secret": hex(&c.secret), "name": "Téléphone loin"}));
+    let v = open(h, json!({"op": "video", "monitor": 0, "quality": "eco"}).to_string().as_bytes()).unwrap();
+    let inp = open(h, json!({"op": "input"}).to_string().as_bytes()).unwrap();
+    let (mut n, mut b, t) = (0, 0, Instant::now());
+    while t.elapsed() < Duration::from_secs(10) {
+        let f = recv(v).unwrap().unwrap();
+        if f[0] == 1 {
+            n += 1;
+            b += f.len();
+            send(v, &[0, f[2], f[3], f[4], f[5]]).unwrap();
+        }
+        send(inp, &[1, 0, (t.elapsed().as_millis() / 40) as u8, 0, 0x40, 0]).unwrap();
+    }
+    let p = path(h).unwrap();
+    println!("    {n} images, {} Ko, chemin {p:?}", b / 1024);
+    assert!(!p.0 && n >= 1, "devait passer par le relais");
+    check("contrôle entre réseaux différents, par relais chiffré");
+    close(h);
+}
+
 fn main() {
+    if let Some(c) = std::env::args().position(|a| a == "--internet").and_then(|i| std::env::args().nth(i + 1)) {
+        return internet(&PairCode::decode(&std::fs::read_to_string(c).unwrap()).unwrap());
+    }
     let a: Vec<String> = std::env::args().collect();
     let c = PairCode::decode(&std::fs::read_to_string(&a[1]).unwrap()).unwrap();
     let (id, addrs) = (c.id.to_string(), c.addrs.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(","));
@@ -182,6 +226,64 @@ fn main() {
     assert!(!ok(h, json!({"op": "proc.list"}))["items"].as_array().unwrap().is_empty());
     check("état du PC et processus");
     println!("    chemin réseau : {:?}", path(h));
+
+    if windows {
+        // Le terminal normal tourne dans le compte de la personne, jamais en SYSTEM.
+        let who = shell(h, false, "whoami; ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')");
+        println!("    terminal normal : {who:?}");
+        assert!(!who.to_lowercase().contains("system"), "{who}");
+        println!("    terminal administrateur : {:?}", shell(h, true, "whoami"));
+        check("comptes du terminal");
+
+        // Clavier : tape dans le Bloc-notes puis récupère le texte par Ctrl+A, Ctrl+C.
+        ok(h, json!({"op": "clip.set", "text": "vide"}));
+        let f = std::env::temp_dir().join("essai clavier.txt");
+        std::fs::write(&f, "").unwrap();
+        ok(h, json!({"op": "open", "target": f.display().to_string()}));
+        std::thread::sleep(Duration::from_secs(6));
+        let inp = open(h, json!({"op": "input"}).to_string().as_bytes()).unwrap();
+        recv(inp).unwrap();
+        let key = |vk: u8, d: u8| send(inp, &[5, 0, vk, d]).unwrap();
+        send(inp, "\u{6}Été à Kinshasa, 25 € 😀".as_bytes()).unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        for vk in [b'A', b'C'] {
+            key(0x11, 1);
+            key(vk, 1);
+            key(vk, 0);
+            key(0x11, 0);
+            std::thread::sleep(Duration::from_millis(700));
+        }
+        let t = ok(h, json!({"op": "clip.get"}))["text"].as_str().unwrap().to_string();
+        assert_eq!(t, "Été à Kinshasa, 25 € 😀");
+        check("clavier (accents, symboles, raccourcis)");
+
+        // Écran verrouillé : l'image doit continuer d'arriver.
+        ok(h, json!({"op": "power", "action": "lock"}));
+        std::thread::sleep(Duration::from_secs(5));
+        println!("    verrouillé : {}", ok(h, json!({"op": "stats"}))["locked"]);
+        let v = open(h, json!({"op": "video", "monitor": 0, "quality": "hd"}).to_string().as_bytes()).unwrap();
+        let t = Instant::now();
+        let mut dec = openh264::decoder::Decoder::new().unwrap();
+        while t.elapsed() < Duration::from_secs(5) {
+            let f = recv(v).unwrap().unwrap();
+            if f[0] == 1 {
+                if let Some(y) = dec.decode(&f[10..]).unwrap() {
+                    let (w, h) = y.dimensions();
+                    rgb.resize(w * h * 3, 0);
+                    y.write_rgb8(&mut rgb);
+                    let mut o = format!("P6 {w} {h} 255\n").into_bytes();
+                    o.extend(&rgb);
+                    std::fs::write("verrou.ppm", o).unwrap();
+                }
+                send(v, &[0, f[2], f[3], f[4], f[5]]).unwrap();
+            } else {
+                send(inp, &[1, 0, (t.elapsed().subsec_millis() / 4) as u8, 0, 0x40, 0]).unwrap();
+            }
+            send(inp, &[1, 0, 0x20 + (t.elapsed().subsec_millis() / 10) as u8, 0, 0x40, 0]).unwrap();
+        }
+        assert!(std::path::Path::new("verrou.ppm").exists());
+        check("image de l'écran verrouillé");
+    }
     close(h);
     println!("TOUT EST BON");
 }

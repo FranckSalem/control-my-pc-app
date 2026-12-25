@@ -40,10 +40,6 @@ jobs:
           Get-Content C:\ProgramData\ControlMyPC\status.json, C:\ProgramData\ControlMyPC\journal.log -Encoding utf8
           Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 2 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
           $exe = 'C:\Program Files\ControlMyPC\ControlMyPC.exe'
-          Start-Process $exe -ArgumentList "--pair $PWD\code.txt" -Wait
-          target/release/examples/essai.exe code.txt ecran.ppm --windows 2>&1 | Tee-Object essai.txt
-          $code = $LASTEXITCODE
-          Get-Content C:\ProgramData\ControlMyPC\journal.log -Encoding utf8
           Start-Process $exe
           Start-Sleep 6
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -52,10 +48,19 @@ jobs:
           [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
           $i.Save("$PWD\fenetre.png")
           Get-Process ControlMyPC | Where-Object MainWindowHandle -ne 0 | Stop-Process -Force
+          Start-Process $exe -ArgumentList "--pair $PWD\code.txt" -Wait
+          $env:CMPC_RELAY_ONLY = '1'
+          target/release/examples/essai.exe --internet code.txt 2>&1
+          $net = $LASTEXITCODE
+          $env:CMPC_RELAY_ONLY = $null
+          Start-Process $exe -ArgumentList "--pair $PWD\code.txt" -Wait
+          target/release/examples/essai.exe code.txt ecran.ppm --windows 2>&1
+          $code = $LASTEXITCODE
+          Get-Content C:\ProgramData\ControlMyPC\journal.log -Encoding utf8
           Start-Process $exe -ArgumentList '--uninstall' -Wait
           Start-Sleep 6
           "Restes : $(Test-Path $exe) $(Test-Path C:\ProgramData\ControlMyPC) $([bool](Get-Service ControlMyPC -ErrorAction SilentlyContinue))"
-          exit $code
+          exit ($code + $net)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,6 +68,7 @@ jobs:
           path: |
             rust/target/release/ControlMyPC.exe
             rust/ecran.ppm
+            rust/verrou.ppm
             rust/fenetre.png
 
   android:
