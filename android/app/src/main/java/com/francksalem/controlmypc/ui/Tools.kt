@@ -473,14 +473,15 @@ fun ShellScreen(hub: Hub, pc: Pc, back: () -> Unit) {
         IconButton({ session++ }) { Icon(Icons.Rounded.RestartAlt, "Redémarrer le terminal") }
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
-            SelectionContainer(Modifier.weight(1f)) {
+            // Le conteneur de sélection ignore « weight » : c'est la boîte qui fixe la hauteur.
+            Box(Modifier.weight(1f)) { SelectionContainer {
                 LazyColumn(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()), list, contentPadding = PaddingValues(16.dp, 8.dp)) {
                     items(lines) {
                         Text(it, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, softWrap = false,
                             color = if (it.startsWith("> ")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
-            }
+            } }
             if (!ready && dead == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             dead?.let {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

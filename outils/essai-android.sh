@@ -15,6 +15,7 @@ sleep 6
 adb install -r app-debug.apk
 adb shell settings put global hide_error_dialogs 1
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 MANQUE=0
 shot() { adb exec-out screencap -p > captures/$1.png; }
@@ -46,10 +47,10 @@ adb shell input swipe 1400 700 1200 500 400; sleep 1; shot 03-souris
 tap "Touches spéciales"; tap "Clavier"; sleep 2; shot 04-touches
 adb shell input text "echo%sBonjour_Salem"; adb shell input keyevent ENTER; sleep 2; adb shell input keyevent BACK; sleep 2; shot 04b-frappe
 tap "Changer de PC"; shot 05-choix-pc
-adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 2; shot 06-pc
+adb shell input keyevent BACK; sleep 1; tap "Quitter"; sleep 2; shot 06-pc
 tap "Fichiers"; sleep 1; shot 07-fichiers; adb shell input keyevent BACK; sleep 1
 tap "Terminal"; tap "Commande"; adb shell input text "ls%s/"; adb shell input keyevent ENTER; sleep 2; shot 08-terminal
-adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
+adb shell input keyevent BACK; sleep 1; tap "Retour"
 tap "Programmes"; sleep 3; shot 09-programmes; adb shell input keyevent BACK; sleep 1
 adb shell input keyevent BACK; tap "Réglages"; shot 10-reglages
 adb shell cmd uimode night yes; sleep 2; shot 11-sombre
