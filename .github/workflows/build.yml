@@ -38,7 +38,6 @@ jobs:
           icacls C:\ProgramData\ControlMyPC
           Get-CimInstance Win32_Process -Filter "Name='ControlMyPC.exe'" | Select-Object ProcessId, SessionId, CommandLine | Format-List
           Get-Content C:\ProgramData\ControlMyPC\status.json, C:\ProgramData\ControlMyPC\journal.log -Encoding utf8
-          Get-Content C:\ProgramData\ControlMyPC\trace.log -TotalCount 60
           Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 2 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
           $exe = 'C:\Program Files\ControlMyPC\ControlMyPC.exe'
           Start-Process $exe -ArgumentList "--pair $PWD\code.txt" -Wait

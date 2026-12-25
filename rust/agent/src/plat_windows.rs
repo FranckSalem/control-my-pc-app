@@ -795,13 +795,8 @@ pub fn banner(sessions: &[String]) {
     });
 }
 
-fn trace(s: &str) {
-    let _ = fs::OpenOptions::new().create(true).append(true).open(crate::data_dir().join("trace.log")).and_then(|mut f| writeln!(f, "{} {s}", std::process::id()));
-}
-
 fn banner_loop() -> Result<()> {
     unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-        trace(&format!("msg {msg:#x}"));
         unsafe {
             match msg {
                 WM_TIMER => {
@@ -826,7 +821,10 @@ fn banner_loop() -> Result<()> {
                     SetTextColor(dc, COLORREF(0x00ff_ffff));
                     let old = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
                     let mut t: Vec<u16> = BANNER.lock().unwrap().encode_utf16().collect();
-                    DrawTextW(dc, &mut t, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                    // DrawTextW plante avec un texte vide.
+                    if !t.is_empty() {
+                        DrawTextW(dc, &mut t, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                    }
                     SelectObject(dc, old);
                     let _ = EndPaint(h, &ps);
                     LRESULT(0)
@@ -854,16 +852,11 @@ fn banner_loop() -> Result<()> {
             Some(hi),
             None,
         )?;
-        trace("SetLayeredWindowAttributes(h,");
         SetLayeredWindowAttributes(h, COLORREF(0), 225, LWA_ALPHA)?;
-        trace("let _ = SetWindowDisplayAffinity");
         let _ = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
-        trace("SetTimer(Some(h)");
         SetTimer(Some(h), 1, 1000, None);
-        trace("let mut m = MSG::default();");
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
-            trace(&format!("dispatch {:?} {:#x}", m.hwnd, m.message));
             DispatchMessageW(&m);
         }
     }
