@@ -1,0 +1,120 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { working-directory: rust } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust, cache-on-failure: true }
+      - name: Compilation
+        env: { RUSTFLAGS: "-C target-feature=+crt-static" }
+        run: cargo build --release -p control-my-pc -p cmpc-mobile --bin ControlMyPC --example essai
+      - name: Tests unitaires
+        env: { RUSTFLAGS: "-C target-feature=+crt-static" }
+        run: cargo test --release -p control-my-pc -p cmpc-core
+      - name: Installation réelle du service puis essai complet
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Run($a) { $p = Start-Process target/release/ControlMyPC.exe -ArgumentList $a -Wait -PassThru; "ControlMyPC $a : code $($p.ExitCode)" }
+          query session
+          Run '--install'
+          Start-Sleep 12
+          sc.exe query ControlMyPC
+          icacls C:\ProgramData\ControlMyPC
+          Get-CimInstance Win32_Process -Filter "Name='ControlMyPC.exe'" | Select-Object ProcessId, SessionId, CommandLine | Format-List
+          Get-Content C:\ProgramData\ControlMyPC\status.json, C:\ProgramData\ControlMyPC\journal.log -Encoding utf8
+          $exe = 'C:\Program Files\ControlMyPC\ControlMyPC.exe'
+          Start-Process $exe -ArgumentList "--pair $PWD\code.txt" -Wait
+          target/release/examples/essai.exe code.txt ecran.ppm --windows 2>&1 | Tee-Object essai.txt
+          $code = $LASTEXITCODE
+          Get-Content C:\ProgramData\ControlMyPC\journal.log -Encoding utf8
+          Start-Process $exe
+          Start-Sleep 6
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save("$PWD\fenetre.png")
+          Get-Process ControlMyPC | Where-Object MainWindowHandle -ne 0 | Stop-Process -Force
+          Start-Process $exe -ArgumentList '--uninstall' -Wait
+          Start-Sleep 6
+          "Restes : $(Test-Path $exe) $(Test-Path C:\ProgramData\ControlMyPC) $([bool](Get-Service ControlMyPC -ErrorAction SilentlyContinue))"
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            rust/target/release/ControlMyPC.exe
+            rust/ecran.ppm
+            rust/fenetre.png
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.10.2" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust, cache-on-failure: true }
+      - name: Bibliothèque réseau
+        working-directory: rust
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 29 -o ../android/app/src/main/jniLibs build --release -p cmpc-mobile
+      - name: Application
+        working-directory: android
+        run: |
+          gradle assembleRelease --console=plain
+          CMPC_ABIS=x86_64 gradle assembleDebug --console=plain
+          cp app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk ..
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: "*.apk" }
+
+  essai-android:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust, cache-on-failure: true, key: linux }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xterm openbox x11-apps nasm
+      - run: cargo build --release -p control-my-pc
+        working-directory: rust
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash outils/essai-android.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: essai-android, path: captures }

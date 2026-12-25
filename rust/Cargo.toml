@@ -1,0 +1,20 @@
+[workspace]
+members = ["core", "agent", "mobile"]
+resolver = "3"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+
+[workspace.dependencies]
+iroh = { version = "1.7", default-features = false, features = ["tls-ring", "metrics"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+rand = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

@@ -1,0 +1,10 @@
+[package]
+name = "cmpc-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+iroh.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+rand.workspace = true
