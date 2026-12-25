@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, anyhow};
 use cmpc_core::{DEFAULT_PORT, PairCode, iroh::SecretKey, parse_addrs};
 use slint::{ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
 
@@ -94,7 +94,7 @@ fn do_install() -> Result<()> {
     #[cfg(windows)]
     return crate::install::install();
     #[cfg(not(windows))]
-    bail!("disponible sous Windows")
+    Err(anyhow!("disponible sous Windows"))
 }
 
 pub fn run() -> Result<()> {

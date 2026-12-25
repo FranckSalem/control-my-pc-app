@@ -642,6 +642,7 @@ pub fn spawn_shell(admin: bool) -> Result<Shell> {
             stdin: Box::new(stdin),
             stdout: Box::new(stdout),
             kill: Box::new(move || {
+                let p = &p; // capture l'ensemble, pas le pointeur seul
                 let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &p.pid.to_string()]).no_window().output();
                 let _ = TerminateProcess(p.process.0, 1);
             }),
