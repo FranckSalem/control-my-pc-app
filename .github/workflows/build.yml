@@ -118,3 +118,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: essai-android, path: captures }
+
+  # Dépose les fichiers produits dans une branche à part, sans historique.
+  resultats:
+    needs: [windows, android, essai-android]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/r }
+      - run: |
+          rm -f /tmp/r/android/*debug*.apk
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git checkout --orphan resultats && git rm -rfq . && cp -r /tmp/r/. .
+          git add -A && git commit -qm "Résultats de ${{ github.sha }}" && git push -f origin resultats
