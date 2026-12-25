@@ -66,7 +66,13 @@ private class Viewport {
     var zoom by mutableFloatStateOf(1f)
     var center by mutableStateOf(Offset(0.5f, 0.5f)) // point de l'écran du PC placé au centre
 
-    val fit get() = if (view.width <= 0 || image.width <= 0) 1f else minOf(view.width / image.width, view.height / image.height)
+    /** Clavier ouvert en paysage : on remplit la largeur et la vue suit la souris, sinon l'image serait minuscule. */
+    val strip get() = view.height > 0 && view.height < view.width * 0.42f
+    val fit get() = when {
+        view.width <= 0 || image.width <= 0 -> 1f
+        strip -> view.width / image.width
+        else -> minOf(view.width / image.width, view.height / image.height)
+    }
     val w get() = image.width * fit * zoom
     val h get() = image.height * fit * zoom
     val left get() = view.width / 2 - center.x * w
@@ -152,7 +158,7 @@ fun RemoteScreen(hub: Hub, pc: Pc, switchTo: (String) -> Unit, back: () -> Unit)
     LaunchedEffect(pc.id) { runCatching { monitors = hub.ask(pc.id, "info").getJSONArray("monitors").length() } }
     LaunchedEffect(size) { size?.let { vp.image = Size(it.first.toFloat(), it.second.toFloat()); vp.clamp() } }
     LaunchedEffect(touch, vp) {
-        if (!touch) remote.cursor.collect { if (vp.zoom > 1.01f) vp.follow(it.x, it.y) }
+        if (!touch) remote.cursor.collect { if (vp.zoom > 1.01f || vp.strip) vp.follow(it.x, it.y) }
     }
     BackHandler { if (menu.isNotEmpty()) menu = "" else if (ime) kb.hide() else back() }
 
@@ -183,7 +189,8 @@ fun RemoteScreen(hub: Hub, pc: Pc, switchTo: (String) -> Unit, back: () -> Unit)
                     }
                     "monitor" -> Options((0 until monitors).map { Triple("$it", "Écran ${it + 1}", it == remote.monitor) }) { menu = ""; remote.setMonitor(it.toInt()) }
                 }
-                if (bar) Row(
+                val small = ime && land
+                if (bar && !small) Row(
                     Modifier.clip(RoundedCornerShape(26.dp)).background(Color(0xD917221C)).horizontalScroll(rememberScrollState()).padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -198,10 +205,10 @@ fun RemoteScreen(hub: Hub, pc: Pc, switchTo: (String) -> Unit, back: () -> Unit)
                     Tool(Icons.Rounded.KeyboardCommandKey, "Touches spéciales", keys) { keys = !keys }
                     Tool(Icons.Rounded.Keyboard, "Clavier", ime) { if (ime) kb.hide() else kb.show() }
                     Tool(Icons.Rounded.KeyboardArrowDown, "Réduire la barre") { bar = false; menu = "" }
-                } else Box(Modifier.clip(CircleShape).background(Color(0x9917221C))) { Tool(Icons.Rounded.KeyboardArrowUp, "Afficher la barre") { bar = true } }
+                } else if (!small) Box(Modifier.clip(CircleShape).background(Color(0x9917221C))) { Tool(Icons.Rounded.KeyboardArrowUp, "Afficher la barre") { bar = true } }
             }
         }
-        if (keys) KeyPanel(mods, press) { remote.tap(*it) }
+        if (keys || (ime && land)) KeyPanel(mods, press, ime && land, { kb.hide() }) { remote.tap(*it) }
     }
 }
 
@@ -218,7 +225,7 @@ private fun Options(l: List<Triple<String, String, Boolean>>, pick: (String) -> 
 }
 
 @Composable
-private fun KeyPanel(mods: MutableList<Int>, press: (Int) -> Unit, combo: (IntArray) -> Unit) {
+private fun KeyPanel(mods: MutableList<Int>, press: (Int) -> Unit, oneRow: Boolean, hide: () -> Unit, combo: (IntArray) -> Unit) {
     var fn by remember { mutableStateOf(false) }
     @Composable fun Key(t: String, on: Boolean = false, f: () -> Unit) = Box(
         Modifier.height(40.dp).widthIn(min = 46.dp).clip(RoundedCornerShape(9.dp)).background(if (on) Go else Color(0xFF26352C)).clickable(onClick = f).padding(horizontal = 11.dp),
@@ -226,6 +233,7 @@ private fun KeyPanel(mods: MutableList<Int>, press: (Int) -> Unit, combo: (IntAr
     ) { Text(t, color = if (on) Color(0xFF06210F) else Color.White, fontSize = 14.sp, maxLines = 1) }
     Column(Modifier.fillMaxWidth().background(Color(0xFF17221C)).padding(vertical = 6.dp), Arrangement.spacedBy(6.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
+            if (oneRow) Key("Fermer le clavier", f = hide)
             Key("Échap") { press(0x1B) }
             Key("Tab") { press(0x09) }
             for ((t, vk) in listOf("Ctrl" to CTRL, "Alt" to ALT, "Maj" to SHIFT, "Win" to WIN))
@@ -236,7 +244,7 @@ private fun KeyPanel(mods: MutableList<Int>, press: (Int) -> Unit, combo: (IntAr
             Key("Pg ↑") { press(0x21) }; Key("Pg ↓") { press(0x22) }
             Key("F1-F12", fn) { fn = !fn }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
+        if (!oneRow || fn) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
             if (fn) (1..12).forEach { Key("F$it") { press(0x6F + it) } }
             else {
                 Key("Copier") { combo(intArrayOf(CTRL, 'C'.code)) }
@@ -366,7 +374,11 @@ private fun Screen(remote: Remote, vp: Viewport, touch: Boolean, speed: Float) {
         },
     ) {
         val px = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        LaunchedEffect(px) { vp.view = px; vp.clamp() }
+        LaunchedEffect(px) {
+            vp.view = px
+            vp.clamp()
+            if (vp.strip) remote.cursor.value.let { vp.follow(it.x, it.y) }
+        }
         val w = with(LocalDensity.current) { (vp.image.width * vp.fit).toDp() }
         val h = with(LocalDensity.current) { (vp.image.height * vp.fit).toDp() }
         AndroidView(

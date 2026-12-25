@@ -27,6 +27,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -492,7 +498,11 @@ fun ShellScreen(hub: Hub, pc: Pc, back: () -> Unit) {
             Text(cwd, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
-                    cmd, { cmd = it }, Modifier.weight(1f), placeholder = { Text("Commande") }, maxLines = 4,
+                    cmd, { cmd = it },
+                    // Entrée d'un clavier physique : exécute au lieu d'aller à la ligne.
+                    Modifier.weight(1f).onPreviewKeyEvent { e ->
+                        (e.key == Key.Enter && !e.isShiftPressed).also { if (it && e.type == KeyEventType.KeyDown) run() }
+                    }, placeholder = { Text("Commande") }, maxLines = 4,
                     textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Ascii, ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { run() }),
